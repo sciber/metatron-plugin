@@ -1,0 +1,12 @@
+# Obsidian
+Obsidian Vault/.obsidian/app.json
+Obsidian Vault/.obsidian/appearance.json
+Obsidian Vault/.obsidian/community-plugins.json
+Obsidian Vault/.obsidian/core-plugins.json
+Obsidian Vault/.obsidian/workspace.json
+
+# Metatron plugin
+Obsidian Vault/.obsidian/plugins/metatron-plugin/dist/
+Obsidian Vault/.obsidian/plugins/metatron-plugin/node_modules/
+Obsidian Vault/.obsidian/plugins/metatron-plugin/data.json
+Obsidian Vault/.obsidian/plugins/metatron-plugin/main.js

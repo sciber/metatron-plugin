@@ -1,0 +1,30 @@
+{
+    "name": "metatron-plugin",
+    "version": "0.1.0",
+    "description": "Metatron plugin.",
+    "main": "main.js",
+    "type": "module",
+    "scripts": {
+        "build": "esbuild main.ts --bundle --external:obsidian --format=cjs --target=es2020 --outfile=main.js",
+        "dev": "npm run build -- --watch"
+    },
+    "keywords": [],
+    "license": "MIT",
+    "devDependencies": {
+        "@types/node": "latest",
+        "esbuild": "latest",
+        "obsidian": "latest",
+        "tsconfig-paths": "latest",
+        "tslib": "latest",
+        "typescript": "latest"
+    },
+    "dependencies": {
+        "@ai-sdk/openai": "^3.0.2",
+        "@ai-sdk/provider": "^3.0.1",
+        "@ai-sdk/provider-utils": "^4.0.2",
+        "ai": "^6.0.5",
+        "obsidian": "latest",
+        "zod": "^4.3.4",
+        "zod-to-json-schema": "^3.25.1"
+    }
+}
