@@ -7,7 +7,7 @@ export interface MetatronSettings {
 
 export const DEFAULT_SETTINGS: MetatronSettings = {
 	openaiApiKey: '',
-	agentFolder: 'Meta/tron',
+	agentFolder: 'Meta/Agents',
 	inboxFolder: 'Inbox',
 	processingFolder: 'Processing'
 }
