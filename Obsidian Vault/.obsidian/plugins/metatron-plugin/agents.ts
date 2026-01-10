@@ -128,6 +128,28 @@ export async function runAgent(
 		let movedToProcessing = false;
 
 		if (contextFile) {
+			// Move to Processing folder FIRST, before any interpolation
+			if (contextFile.parent?.path === settings.inboxFolder) {
+				const processingFolder = app.vault.getAbstractFileByPath(settings.processingFolder);
+				if (!processingFolder) {
+					await app.vault.createFolder(settings.processingFolder);
+				}
+				
+				const newPath = `${settings.processingFolder}/${contextFile.name}`;
+				await app.fileManager.renameFile(contextFile, newPath);
+				contextFile = app.vault.getAbstractFileByPath(newPath) as TFile;
+				movedToProcessing = true;
+				
+				// Find and open next note in Inbox
+				const inboxFolder = app.vault.getAbstractFileByPath(settings.inboxFolder);
+				if (inboxFolder instanceof TFolder) {
+					const inboxFiles = inboxFolder.children.filter(f => f instanceof TFile && f.extension === 'md') as TFile[];
+					if (inboxFiles.length > 0) {
+						await app.workspace.getLeaf().openFile(inboxFiles[0]);
+					}
+				}
+			}
+			
 			// Try to parse as agent note
 			const agentNote = await parseAgentNote(app, contextFile);
 			
@@ -178,28 +200,6 @@ export async function runAgent(
 				agent = interpolatedAgent;
 				prompt = agent.instruction + `\n\nNote content:\n${content}`;
 				targetFile = contextFile;
-			}
-			
-			// Move to Processing folder
-			if (contextFile.parent?.path === settings.inboxFolder) {
-				const processingFolder = app.vault.getAbstractFileByPath(settings.processingFolder);
-				if (!processingFolder) {
-					await app.vault.createFolder(settings.processingFolder);
-				}
-				
-				const newPath = `${settings.processingFolder}/${contextFile.name}`;
-				await app.fileManager.renameFile(contextFile, newPath);
-				targetFile = app.vault.getAbstractFileByPath(newPath) as TFile;
-				movedToProcessing = true;
-				
-				// Find and open next note in Inbox
-				const inboxFolder = app.vault.getAbstractFileByPath(settings.inboxFolder);
-				if (inboxFolder instanceof TFolder) {
-					const inboxFiles = inboxFolder.children.filter(f => f instanceof TFile && f.extension === 'md') as TFile[];
-					if (inboxFiles.length > 0) {
-						await app.workspace.getLeaf().openFile(inboxFiles[0]);
-					}
-				}
 			}
 		} else {
 			// No context file - will create new chat note
