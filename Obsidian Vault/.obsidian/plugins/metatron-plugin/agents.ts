@@ -65,7 +65,9 @@ export async function runAgent(
 	app: App,
 	settings: MetatronSettings,
 	agent: AgentConfig,
-	contextFile?: TFile
+	contextFile?: TFile,
+	executionDepth: number = 0,
+	preserveAgentProperty: boolean = false
 ) {
 	if (!settings.openaiApiKey) {
 		new Notice('Please set your OpenAI API Key in the settings.');
@@ -143,13 +145,44 @@ export async function runAgent(
 					targetFile = contextFile;
 				}
 			} else {
-				// Note doesn't have agent property - treat as regular note, will set agent property when appending
+				// Note doesn't have agent property - but may have conversation history
+				// Parse to check for conversation context
 				const content = await app.vault.read(contextFile);
+				const tempAgentNote = await parseAgentNote(app, contextFile);
 				
 				// Build variables and interpolate agent config
 				const variables = buildVariables({ app, contextFile, agentName: agent.name, isAiChat: false });
 				agent = interpolateAgentConfig(agent, variables);
-				prompt = agent.instruction + `\n\nNote content:\n${content}`;
+				
+				// If there's conversation history, include it in the prompt
+				if (tempAgentNote && (tempAgentNote.messages.length > 0 || tempAgentNote.noteContent)) {
+					// Build prompt with conversation context
+					prompt = agent.instruction + `\n\n`;
+					
+					if (tempAgentNote.noteContent) {
+						prompt += `Note content:\n${tempAgentNote.noteContent}\n\n`;
+					}
+					
+					if (tempAgentNote.messages.length > 0) {
+						prompt += `Previous conversation:\n\n`;
+						for (const msg of tempAgentNote.messages) {
+							if (msg.role === "user") {
+								prompt += `User: ${msg.content}\n\n`;
+							} else {
+								prompt += `Assistant (${tempAgentNote.agentName}): ${msg.content}\n\n`;
+							}
+						}
+					}
+					
+					// Include last user message if present
+					if (tempAgentNote.lastUserMessage) {
+						prompt += `User: ${tempAgentNote.lastUserMessage}`;
+					}
+				} else {
+					// No conversation history, just use raw content
+					prompt = agent.instruction + `\n\nNote content:\n${content}`;
+				}
+				
 				targetFile = contextFile;
 			}
 		} else {
@@ -163,7 +196,7 @@ export async function runAgent(
 			apiKey: settings.openaiApiKey,
 		});
 
-		const tools = getTools(app, agent.tools || []);
+		const tools = getTools(app, settings, agent.tools || [], executionDepth);
 
 		const agentInstance = new ToolLoopAgent({
 			model: openaiProvider(agent.modelId || 'gpt-5-nano'),
@@ -172,9 +205,9 @@ export async function runAgent(
 			stopWhen: stepCountIs(20),
 		});
 
-		console.log(">>> Prompt:")
+		console.log(`>>> Prompt (${agent.name}):`)
 		console.log(prompt)
-		console.log("<<<")
+		console.log(`<<< (${agent.name})\n`)
 
 		const result = await agentInstance.generate({
 			prompt: prompt,
@@ -183,7 +216,7 @@ export async function runAgent(
 		// Append response to note or create new chat
 		if (targetFile) {
 			// Append to existing note
-			await appendAgentResponse(app, targetFile, agent.name, result.text);
+			await appendAgentResponse(app, targetFile, agent.name, result.text, preserveAgentProperty);
 			
 			// Move back to Inbox if it was moved to Processing
 			if (movedToProcessing && targetFile.parent?.path === settings.processingFolder) {

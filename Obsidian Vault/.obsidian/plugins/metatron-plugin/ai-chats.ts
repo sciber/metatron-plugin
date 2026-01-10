@@ -114,6 +114,7 @@ export async function appendAgentResponse(
   file: TFile,
   agentName: string,
   assistantResponse: string,
+  preserveAgentProperty?: boolean
 ): Promise<void> {
   const content = await app.vault.read(file);
   const frontmatterRegex = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
@@ -122,10 +123,11 @@ export async function appendAgentResponse(
   let newContent: string;
 
   if (!match) {
-    // No frontmatter - create it with agent property
-    const frontmatter = {
-      agent: agentName,
-    };
+    // No frontmatter - create it with agent property (unless preserving)
+    const frontmatter: any = {};
+    if (!preserveAgentProperty) {
+      frontmatter.agent = agentName;
+    }
     newContent = `---\n${stringifyYaml(frontmatter)}---\n${content}`;
     newContent = newContent.trimEnd() + "\n\n";
     newContent += `> [!quote] ${agentName}\n`;
@@ -146,8 +148,8 @@ export async function appendAgentResponse(
     return;
   }
 
-  // Set agent property if missing
-  if (!frontmatter.agent) {
+  // Set agent property if missing (unless preserving)
+  if (!frontmatter.agent && !preserveAgentProperty) {
     frontmatter.agent = agentName;
     const body = match[2];
     newContent = `---\n${stringifyYaml(frontmatter)}---\n${body}`;
@@ -160,8 +162,17 @@ export async function appendAgentResponse(
     newContent += "\n\n";
     await app.vault.modify(file, newContent);
   } else {
-    // Agent property already exists, just append response
-    newContent = content.trimEnd() + "\n\n";
+    // Agent property already exists
+    // Update it only if not preserving
+    if (!preserveAgentProperty && frontmatter.agent !== agentName) {
+      frontmatter.agent = agentName;
+      const body = match[2];
+      newContent = `---\n${stringifyYaml(frontmatter)}---\n${body}`;
+      newContent = newContent.trimEnd() + "\n\n";
+    } else {
+      // Just append response without modifying frontmatter
+      newContent = content.trimEnd() + "\n\n";
+    }
     newContent += `> [!quote] ${agentName}\n`;
     newContent += assistantResponse
       .split("\n")

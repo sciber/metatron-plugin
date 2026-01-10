@@ -1,9 +1,11 @@
-import { App, TFile, TFolder } from 'obsidian';
+import { App, TFile, TFolder, stringifyYaml } from 'obsidian';
 import { tool } from 'ai';
 import { openai } from '@ai-sdk/openai'
 import { z } from 'zod';
+import { MetatronSettings } from './config';
+import { loadAgents, runAgent } from './agents';
 
-export function getTools(app: App, toolNames: string[]) {
+export function getTools(app: App, settings: MetatronSettings, toolNames: string[], executionDepth: number = 0) {
 	const availableTools: Record<string, any> = {
 		write_note: tool({
 			description: 'Write content to a new note in the vault. Automatically creates parent directories if they do not exist. Use .md extension for markdown files.',
@@ -150,6 +152,91 @@ export function getTools(app: App, toolNames: string[]) {
 		}),
 		web_search: openai.tools.webSearch({
 			searchContextSize: 'low',
+		}),
+		create_agent: tool({
+			description: 'Create a new AI agent instruction file. The agent will be immediately available for use. Use this to create specialized agents for specific tasks.',
+			inputSchema: z.object({
+				name: z.string().describe('Agent name (will be the filename without .md, e.g., "Data Analyzer")'),
+				model: z.string().describe('Model ID (e.g., "gpt-5-nano", "gpt-4o", "gpt-4o-mini")'),
+				systemMessage: z.string().describe('System message that defines the agent\'s role and behavior'),
+				tools: z.array(z.string()).describe('Array of tool names the agent can use (e.g., ["write_note", "read_note", "web_search"])'),
+				instruction: z.string().describe('Main instruction text that tells the agent what to do')
+			}),
+			execute: async ({ name, model, systemMessage, tools, instruction }: { name: string; model: string; systemMessage: string; tools: string[]; instruction: string }) => {
+				try {
+					// Validate agent name (prevent path traversal)
+					if (name.includes('/') || name.includes('\\') || name.includes('..')) {
+						return { success: false, error: 'Invalid agent name: cannot contain path separators', path: undefined };
+					}
+					
+					const agentPath = `${settings.agentFolder}/${name}.md`;
+					
+					// Check if agent already exists
+					const existingFile = app.vault.getAbstractFileByPath(agentPath);
+					if (existingFile instanceof TFile) {
+						return { success: false, error: 'Agent already exists', path: agentPath };
+					}
+					
+					// Create agent folder if it doesn't exist
+					const agentFolder = app.vault.getAbstractFileByPath(settings.agentFolder);
+					if (!agentFolder) {
+						await app.vault.createFolder(settings.agentFolder);
+					}
+					
+					// Build agent file content
+					const frontmatter = {
+						type: 'ai-instructions',
+						model: model,
+						systemMessage: systemMessage,
+						tools: tools
+					};
+					
+					const content = `---\n${stringifyYaml(frontmatter)}---\n${instruction}`;
+					
+					// Create the agent file
+					await app.vault.create(agentPath, content);
+					
+					return { success: true, path: agentPath, error: undefined };
+				} catch (error) {
+					return { success: false, error: String(error), path: undefined };
+				}
+			}
+		}),
+		run_agent: tool({
+			description: 'Run an existing agent on a note file. The agent will process the note and append its response. Use this to delegate tasks to specialized agents.',
+			inputSchema: z.object({
+				agentName: z.string().describe('Name of the agent to run (without .md extension)'),
+				notePath: z.string().describe('Path to the note file to process (relative to vault root, e.g., "Inbox/Task.md")')
+			}),
+			execute: async ({ agentName, notePath }: { agentName: string; notePath: string }) => {
+				try {
+					// Prevent infinite recursion
+					if (executionDepth >= 3) {
+						return { success: false, error: 'Maximum agent execution depth (3) exceeded. Cannot run nested agents deeper.', agentName: undefined };
+					}
+					
+					// Load all agents
+					const agents = await loadAgents(app, settings);
+					const agent = agents.find(a => a.name === agentName);
+					
+					if (!agent) {
+						return { success: false, error: `Agent "${agentName}" not found in ${settings.agentFolder}`, agentName: undefined };
+					}
+					
+					// Get the note file
+					const noteFile = app.vault.getAbstractFileByPath(notePath);
+					if (!(noteFile instanceof TFile)) {
+						return { success: false, error: `Note file not found: ${notePath}`, agentName: undefined };
+					}
+					
+					// Run the agent with increased depth and preserve parent agent property
+					await runAgent(app, settings, agent, noteFile, executionDepth + 1, true);
+					
+					return { success: true, agentName: agent.name, notePath: notePath, error: undefined };
+				} catch (error) {
+					return { success: false, error: String(error), agentName: undefined };
+				}
+			}
 		})
 	};
 

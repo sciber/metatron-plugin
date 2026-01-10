@@ -58,6 +58,11 @@ Agents can use the following tools to interact with your vault:
 - **`create_folder`**: Create new folders with automatic parent directory creation. Returns error if folder already exists
 - **`delete_folder`**: Permanently delete a folder and all its contents. Cannot be undone
 
+#### Agent Management
+
+- **`create_agent`**: Create new AI agent instruction files dynamically. Agents can create specialized sub-agents for specific tasks
+- **`run_agent`**: Execute another agent on a note file. Enables agent delegation and task decomposition
+
 #### External Tools
 
 - **`web_search`**: Search the web for information using OpenAI's web search integration
@@ -68,6 +73,46 @@ Agents can use the following tools to interact with your vault:
 - **Processing Folder**: Notes automatically move here during agent processing, then return to Inbox when complete
 - **Agent Folder**: Store all your agent instruction files
 - Configurable folder paths in settings
+
+### 🤝 Agent Self-Creation & Delegation
+
+Agents can create and run other agents, enabling sophisticated task decomposition and specialization:
+
+**Creating Specialized Agents:**
+
+An agent can use the `create_agent` tool to dynamically create new agent instruction files:
+
+```markdown
+Create a specialized "Content Analyzer" agent:
+
+- Model: gpt-5-nano
+- System message: "You are a content analysis specialist."
+- Tools: ["write_note", "read_note"]
+- Instruction: "Analyze documents and extract key insights."
+```
+
+**Delegating to Other Agents:**
+
+Agents can use the `run_agent` tool to delegate tasks to other agents:
+
+```markdown
+Run the "Content Analyzer" agent on Processing/MyNote.md
+```
+
+**Key Features:**
+
+- **Recursion Control**: Maximum nesting depth of 3 levels prevents infinite loops
+- **Context Preservation**: Nested agents receive full conversation history, maintaining context across delegation chains
+- **Agent Property Protection**: Parent agent assignment is preserved when sub-agents process notes, ensuring conversations continue with the correct agent
+
+**Example Workflow:**
+
+1. User runs "Project Manager" agent on a note
+2. Project Manager creates a "Data Analyzer" agent for specialized analysis
+3. Project Manager delegates analysis task to Data Analyzer using `run_agent`
+4. Data Analyzer processes the note and appends its response
+5. Control returns to Project Manager, which sees the analysis results
+6. Note's `agent` property remains "Project Manager" for continued conversation
 
 ### 🔄 Variable Interpolation
 
@@ -249,6 +294,7 @@ metatron-plugin/
 ├── agents.ts         # Agent loading and execution logic
 ├── ai-chats.ts       # Chat note parsing and creation
 ├── tools.ts          # Tool definitions for agents
+├── interpolation.ts  # Variable interpolation logic
 ├── manifest.json     # Plugin metadata
 └── tsconfig.json     # TypeScript configuration
 ```
@@ -257,9 +303,13 @@ metatron-plugin/
 
 - **`MetatronPlugin`**: Main plugin class handling initialization and commands
 - **`loadAgents()`**: Scans agent folder and loads agent configurations
-- **`runAgent()`**: Executes an agent with context and manages workflow
+- **`runAgent()`**: Executes an agent with context, manages workflow, and handles nested agent execution with recursion depth tracking
 - **`parseAgentNote()`**: Parses conversation history from notes
+- **`buildVariables()`**: Constructs variable context for interpolation
 - **`interpolateAgentConfig()`**: Replaces variables in agent instructions
+- **`interpolateText()`**: Replaces variables in user messages
+- **`getTools()`**: Provides tools to agents based on configuration, including `create_agent` and `run_agent` for agent delegation
+- **`appendAgentResponse()`**: Appends agent responses while optionally preserving parent agent assignments
 
 ### Building
 
