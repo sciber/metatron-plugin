@@ -1,5 +1,6 @@
 import { App, TFile, parseYaml, stringifyYaml } from "obsidian";
 import { AgentConfig, MetatronSettings } from "./config";
+import { interpolateText } from "./interpolation";
 
 export interface AiChatMessage {
   role: "user" | "assistant";
@@ -169,15 +170,6 @@ export async function appendAgentResponse(
     newContent += "\n\n";
     await app.vault.modify(file, newContent);
   }
-}
-
-export function interpolateText(
-  text: string,
-  variables: Record<string, string>
-): string {
-  return text.replace(/\{\{(\w+(?:\.\w+)?)\}\}/g, (match, key) => {
-    return variables[key] || match;
-  });
 }
 
 export async function buildAgentPrompt(

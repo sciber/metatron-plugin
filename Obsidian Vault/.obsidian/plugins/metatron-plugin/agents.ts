@@ -4,6 +4,7 @@ import { ToolLoopAgent, stepCountIs } from 'ai';
 import { AgentConfig, MetatronSettings } from './config';
 import { getTools } from './tools';
 import { parseAgentNote, createChatNote, appendAgentResponse, buildAgentPrompt } from './ai-chats';
+import { buildVariables, interpolateText, interpolateAgentConfig } from './interpolation';
 
 export async function loadAgents(app: App, settings: MetatronSettings): Promise<AgentConfig[]> {
 	const agents: AgentConfig[] = [];
@@ -60,55 +61,6 @@ export function parseFrontmatter(content: string): { frontmatter: any, instructi
 	return { frontmatter: null, instruction: content.trim() };
 }
 
-function interpolateAgentConfig(
-	agent: AgentConfig,
-	app: App,
-	contextFile?: TFile,
-	isAiChat?: boolean,
-	messageCount?: number
-): { agent: AgentConfig; variables: Record<string, string> } {
-	const variables: Record<string, string> = {
-		agentName: agent.name,
-		date: new Date().toISOString().split('T')[0],
-		time: new Date().toTimeString().split(' ')[0],
-		datetime: new Date().toISOString(),
-		vaultPath: (app.vault.adapter as any).basePath || '',
-		vaultName: app.vault.getName(),
-	};
-
-	if (contextFile) {
-		variables['contextFile.name'] = contextFile.name;
-		variables['contextFile.path'] = contextFile.path;
-		variables['contextFile.basename'] = contextFile.basename;
-		variables['contextFile.folder'] = contextFile.parent?.path || '';
-	}
-
-	if (isAiChat && messageCount !== undefined) {
-		variables['messageCount'] = String(messageCount);
-	}
-
-	const interpolate = (text: string): string => {
-		return text.replace(/\{\{(\w+(?:\.\w+)?)\}\}/g, (match, key) => {
-			return variables[key] || match;
-		});
-	};
-
-	const systemMessage = agent.systemMessage ? interpolate(agent.systemMessage) : agent.systemMessage;
-
-	console.log(">>> systemMessage:")
-	console.log(systemMessage)
-	console.log("<<<")
-
-	return {
-		agent: {
-			...agent,
-			systemMessage: systemMessage,
-			instruction: interpolate(agent.instruction)
-		},
-		variables
-	};
-}
-
 export async function runAgent(
 	app: App,
 	settings: MetatronSettings,
@@ -161,12 +113,11 @@ export async function runAgent(
 				
 				if (agentNote.lastUserMessage) {
 					// Continue conversation
-					// Interpolate agent config
-					const { agent: interpolatedAgent, variables } = interpolateAgentConfig(agent, app, contextFile, true, agentNote.messages.length);
-					agent = interpolatedAgent;
+					// Build variables and interpolate agent config
+					const variables = buildVariables({ app, contextFile, agentName: agent.name, isAiChat: true, messageCount: agentNote.messages.length });
+					agent = interpolateAgentConfig(agent, variables);
 					
 					// Interpolate user message and replace it in the note
-					const { interpolateText } = await import('./ai-chats');
 					const interpolatedUserMessage = interpolateText(agentNote.lastUserMessage, variables);
 					
 					// Only replace if interpolation actually changed something
@@ -181,8 +132,8 @@ export async function runAgent(
 					targetFile = contextFile;
 				} else {
 					// No new user message - treat note content as opening message
-					const { agent: interpolatedAgent, variables } = interpolateAgentConfig(agent, app, contextFile, true, agentNote.messages.length);
-					agent = interpolatedAgent;
+					const variables = buildVariables({ app, contextFile, agentName: agent.name, isAiChat: true, messageCount: agentNote.messages.length });
+					agent = interpolateAgentConfig(agent, variables);
 					
 					if (agentNote.noteContent) {
 						prompt = agent.instruction + `\n\nNote content:\n${agentNote.noteContent}`;
@@ -195,16 +146,16 @@ export async function runAgent(
 				// Note doesn't have agent property - treat as regular note, will set agent property when appending
 				const content = await app.vault.read(contextFile);
 				
-				// Interpolate agent config
-				const { agent: interpolatedAgent, variables } = interpolateAgentConfig(agent, app, contextFile, false);
-				agent = interpolatedAgent;
+				// Build variables and interpolate agent config
+				const variables = buildVariables({ app, contextFile, agentName: agent.name, isAiChat: false });
+				agent = interpolateAgentConfig(agent, variables);
 				prompt = agent.instruction + `\n\nNote content:\n${content}`;
 				targetFile = contextFile;
 			}
 		} else {
 			// No context file - will create new chat note
-			const { agent: interpolatedAgent, variables } = interpolateAgentConfig(agent, app);
-			agent = interpolatedAgent;
+			const variables = buildVariables({ app, agentName: agent.name });
+			agent = interpolateAgentConfig(agent, variables);
 			prompt = agent.instruction;
 		}
 

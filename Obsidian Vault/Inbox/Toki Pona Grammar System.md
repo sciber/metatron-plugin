@@ -4,6 +4,7 @@ agent: Example Agent
 This project uses Toki Pona as a controlled environment for studying how formal grammars and neural models handle a minimalist language. Its small vocabulary and simple syntax make it ideal for building a complete pipeline: a symbolic grammar that defines correctness, and a neural model trained on data generated from that grammar.
 
 The system will have two components:
+
 - **Symbolic Grammar Engine:** A hand‑crafted generative grammar that can produce valid Toki Pona sentences and reject invalid ones. This serves as the project’s ground truth.
 - **Neural Model:** A lightweight network trained on the symbolic engine’s output to approximate grammaticality judgments and sentence generation.
 
@@ -21,12 +22,11 @@ Don't forget to create a synthetic dataset of valid and invalid sentences!
 - [ ] Set up Obsidian structure (MOCs, atomic notes, pipelines).
 
 > [!quote] Example Agent
-> Translation saved to Processing/Note-RU.md.
+> Done. I translated the note content into Russian and saved it as Processing/Note-RU.md.
 > 
-> Would you like me to also create a separate English summary or attach the original English content for reference?
-
-No, I want you to translate the content of the note you just created into Chinese and save it in an appropriate location under a logical name.
-
-> [!quote] Example Agent
-> Done. The Chinese translation has been saved to Processing/Note-zh.md with the translated content. If you’d like me to adjust the filename or location, or show the translation, just say the word.
+> What I did:
+> - Translated the provided note content into Russian.
+> - Saved it to Processing/Note-RU.md in the Processing folder with the -RU suffix, as requested.
+> 
+> If you’d like me to rename the file, adjust wording, or translate a different note (and you can provide its path), tell me and I’ll update it.
 
